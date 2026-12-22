@@ -785,8 +785,11 @@
 
   function eliminarFilaVariante(idx) {
     variantesCotizador.splice(idx, 1);
-    if (variantesCotizador.length === 0) agregarFilaVariante();
-    recalcularCotizador();
+    if (variantesCotizador.length === 0) {
+      agregarFilaVariante();
+    } else {
+      renderTablaCotizador();
+    }
   }
 
   function reiniciarCotizador() {
@@ -878,7 +881,6 @@
     variantesCotizador.forEach((v, idx) => {
       const tr = document.createElement("tr");
       tr.className = "row-variante";
-      // Asignar z-index decreciente a cada fila para que el menú de arriba siempre quede sobre el de abajo
       tr.style.zIndex = (totalVariantes - idx + 10);
 
       const prenda = productos.find(p => p.id === v.prendaId);
