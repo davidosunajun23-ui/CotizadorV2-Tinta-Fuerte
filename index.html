@@ -153,6 +153,9 @@
     .row-variante td:last-child { border-right: 1px solid var(--border); border-top-right-radius: 10px; border-bottom-right-radius: 10px; }
 
     .tag-precio { font-size: 0.82rem; font-weight: 700; color: var(--primary); margin-top: 2px; }
+    .service-item-block { margin-bottom: 8px; padding-bottom: 6px; border-bottom: 1px dashed #cbd5e1; }
+    .service-item-block:last-of-type { border-bottom: none; margin-bottom: 4px; padding-bottom: 0; }
+    .service-input-row { display: flex; gap: 4px; align-items: flex-start; }
     .extra-item-line { display: grid; grid-template-columns: 1.2fr 0.8fr auto; gap: 4px; align-items: center; margin-bottom: 4px; }
 
     /* BARRA RESUMEN */
@@ -300,11 +303,11 @@
           <thead>
             <tr>
               <th style="width: 80px;">1. Cantidad</th>
-              <th style="width: 260px;">2. Prenda (Fijo)</th>
-              <th style="width: 260px;">3. Servicio (Mayoreo Global)</th>
+              <th style="width: 240px;">2. Prenda (Fijo)</th>
+              <th style="width: 280px;">3. Servicios (Mayoreo Global)</th>
               <th style="min-width: 240px;">4. Extras / Descuentos</th>
-              <th style="width: 100px;">Precio Unit.</th>
-              <th style="width: 110px;">Total Variante</th>
+              <th style="width: 95px;">Precio Unit.</th>
+              <th style="width: 105px;">Total Variante</th>
               <th style="width: 40px;"></th>
             </tr>
           </thead>
@@ -822,14 +825,14 @@
     }
   }
 
-  /* ================= COTIZADOR POR VARIANTES ================= */
+  /* ================= COTIZADOR POR VARIANTES (MÚLTIPLES SERVICIOS) ================= */
   function agregarFilaVariante() {
     const vId = "var_" + Date.now() + "_" + Math.floor(Math.random()*1000);
     variantesCotizador.push({
       id: vId,
       cantidad: 1,
       prendaId: null,
-      servicioId: null,
+      servicios: [null], // Lista dinámica de servicios (inicia con 1 buscador)
       extras: []
     });
     renderTablaCotizador();
@@ -847,6 +850,20 @@
   function reiniciarCotizador() {
     variantesCotizador = [];
     agregarFilaVariante();
+  }
+
+  function agregarServicioAVariante(vIdx) {
+    variantesCotizador[vIdx].servicios.push(null);
+    renderTablaCotizador();
+  }
+
+  function eliminarServicioDeVariante(vIdx, sIdx) {
+    if (variantesCotizador[vIdx].servicios.length <= 1) {
+      variantesCotizador[vIdx].servicios[0] = null;
+    } else {
+      variantesCotizador[vIdx].servicios.splice(sIdx, 1);
+    }
+    renderTablaCotizador();
   }
 
   function agregarExtraAVariante(vIdx) {
@@ -895,24 +912,28 @@
 
     variantesCotizador.forEach((v, idx) => {
       const prenda = productos.find(p => p.id === v.prendaId);
-      const servicio = productos.find(p => p.id === v.servicioId);
-
       const costoPrenda = prenda ? prenda.precioBase : 0;
-      const costoServicio = servicio ? obtenerPrecioServicioGlobal(servicio, totalGlobal) : 0;
+
+      let sumaServicios = 0;
+      v.servicios.forEach((sId, sIdx) => {
+        const servicio = productos.find(p => p.id === sId);
+        const costoServ = servicio ? obtenerPrecioServicioGlobal(servicio, totalGlobal) : 0;
+        sumaServicios += costoServ;
+
+        const lblServicio = document.getElementById(`lblServicio_${idx}_${sIdx}`);
+        if (lblServicio) {
+          lblServicio.innerText = servicio ? `$${costoServ.toFixed(2)} c/u (escala ${totalGlobal} pz)` : "$0.00";
+        }
+      });
 
       let sumaExtras = 0;
       v.extras.forEach(e => {
         sumaExtras += (parseFloat(e.monto) || 0);
       });
 
-      const precioUnitario = Math.max(0, costoPrenda + costoServicio + sumaExtras);
+      const precioUnitario = Math.max(0, costoPrenda + sumaServicios + sumaExtras);
       const totalVariante = precioUnitario * (parseInt(v.cantidad) || 0);
       granTotal += totalVariante;
-
-      const lblServicio = document.getElementById(`lblServicio_${idx}`);
-      if (lblServicio) {
-        lblServicio.innerText = servicio ? `$${costoServicio.toFixed(2)} c/u (escala ${totalGlobal} pz)` : "$0.00";
-      }
 
       const lblUnit = document.getElementById(`lblUnit_${idx}`);
       if (lblUnit) lblUnit.innerText = `$${precioUnitario.toFixed(2)}`;
@@ -936,12 +957,33 @@
       tr.style.zIndex = (totalVariantes - idx + 10);
 
       const prenda = productos.find(p => p.id === v.prendaId);
-      const servicio = productos.find(p => p.id === v.servicioId);
-
       const nombrePrenda = prenda ? `[${prenda.categoria}] ${prenda.nombre}` : "";
       const precioPrendaTxt = prenda ? `$${prenda.precioBase.toFixed(2)} (Fijo)` : "$0.00";
 
-      const nombreServicio = servicio ? `[${servicio.categoria}] ${servicio.nombre}` : "";
+      // Generar múltiples buscadores de servicio
+      const totalServs = v.servicios.length;
+      let serviciosHtml = "";
+      v.servicios.forEach((sId, sIdx) => {
+        const serv = productos.find(p => p.id === sId);
+        const nombreServ = serv ? `[${serv.categoria}] ${serv.nombre}` : "";
+        const zServ = (totalServs - sIdx) + 5;
+        const botonQuitar = (totalServs > 1 || sId !== null)
+          ? `<button class="btn-action btn-danger btn-sm" title="Quitar servicio" onclick="eliminarServicioDeVariante(${idx}, ${sIdx})">✕</button>`
+          : "";
+
+        serviciosHtml += `
+          <div class="service-item-block" style="position:relative; z-index:${zServ};">
+            <div class="service-input-row">
+              <div class="table-autocomplete">
+                <input type="text" class="form-control" style="margin-bottom:2px;" placeholder="🔍 Buscar Servicio..." value="${nombreServ}" onfocus="mostrarDropdownTabla(this, ${idx}, 'servicio', ${sIdx})" oninput="filtrarDropdownTabla(this, ${idx}, 'servicio', ${sIdx})">
+                <div class="table-dropdown" id="dropdown_servicio_${idx}_${sIdx}"></div>
+              </div>
+              ${botonQuitar}
+            </div>
+            <div class="tag-precio" id="lblServicio_${idx}_${sIdx}">$0.00</div>
+          </div>
+        `;
+      });
 
       let extrasHtml = "";
       v.extras.forEach((ext, eIdx) => {
@@ -963,19 +1005,18 @@
         <!-- 2. Prenda -->
         <td style="position:relative; z-index:${(totalVariantes - idx + 20)};">
           <div class="table-autocomplete">
-            <input type="text" class="form-control" placeholder="🔍 Buscar Prenda..." value="${nombrePrenda}" onfocus="mostrarDropdownTabla(this, ${idx}, 'prenda')" oninput="filtrarDropdownTabla(this, ${idx}, 'prenda')">
-            <div class="table-dropdown" id="dropdown_prenda_${idx}"></div>
+            <input type="text" class="form-control" placeholder="🔍 Buscar Prenda..." value="${nombrePrenda}" onfocus="mostrarDropdownTabla(this, ${idx}, 'prenda', 0)" oninput="filtrarDropdownTabla(this, ${idx}, 'prenda', 0)">
+            <div class="table-dropdown" id="dropdown_prenda_${idx}_0"></div>
           </div>
           <div class="tag-precio" id="lblPrenda_${idx}">${precioPrendaTxt}</div>
         </td>
 
-        <!-- 3. Servicio -->
+        <!-- 3. Servicios (Múltiples con Mayoreo Global) -->
         <td style="position:relative; z-index:${(totalVariantes - idx + 15)};">
-          <div class="table-autocomplete">
-            <input type="text" class="form-control" placeholder="🔍 Buscar Servicio..." value="${nombreServicio}" onfocus="mostrarDropdownTabla(this, ${idx}, 'servicio')" oninput="filtrarDropdownTabla(this, ${idx}, 'servicio')">
-            <div class="table-dropdown" id="dropdown_servicio_${idx}"></div>
-          </div>
-          <div class="tag-precio" id="lblServicio_${idx}">$0.00</div>
+          ${serviciosHtml}
+          <button class="btn-action btn-secondary btn-sm" style="margin-top:4px;" onclick="agregarServicioAVariante(${idx})">
+            + Agregar otro servicio
+          </button>
         </td>
 
         <!-- 4. Extras y Botón (+) -->
@@ -1023,13 +1064,13 @@
   }
 
   /* ================= AUTOCOMPLETADO DENTRO DE LA TABLA ================= */
-  function mostrarDropdownTabla(inputElem, rowIdx, tipo) {
+  function mostrarDropdownTabla(inputElem, rowIdx, tipo, subIdx) {
     document.querySelectorAll(".table-dropdown").forEach(d => d.style.display = "none");
-    filtrarDropdownTabla(inputElem, rowIdx, tipo);
+    filtrarDropdownTabla(inputElem, rowIdx, tipo, subIdx);
   }
 
-  function filtrarDropdownTabla(inputElem, rowIdx, tipo) {
-    const dropdown = document.getElementById(`dropdown_${tipo}_${rowIdx}`);
+  function filtrarDropdownTabla(inputElem, rowIdx, tipo, subIdx) {
+    const dropdown = document.getElementById(`dropdown_${tipo}_${rowIdx}_${subIdx}`);
     const q = inputElem.value.toLowerCase().trim();
 
     let lista = productos.filter(p => p.tipo === tipo);
@@ -1049,7 +1090,7 @@
     }
 
     dropdown.innerHTML = lista.slice(0, 10).map(p => `
-      <div class="table-dropdown-item" onclick="seleccionarItemTabla(${rowIdx}, '${tipo}', '${p.id}')">
+      <div class="table-dropdown-item" onclick="seleccionarItemTabla(${rowIdx}, '${tipo}', '${p.id}', ${subIdx})">
         <div>
           <b>${p.nombre}</b> <span style="font-size:0.75rem; color:var(--muted);">(${p.categoria})</span>
         </div>
@@ -1060,11 +1101,11 @@
     dropdown.style.display = "block";
   }
 
-  function seleccionarItemTabla(rowIdx, tipo, prodId) {
+  function seleccionarItemTabla(rowIdx, tipo, prodId, subIdx) {
     if (tipo === "prenda") {
       variantesCotizador[rowIdx].prendaId = prodId;
     } else {
-      variantesCotizador[rowIdx].servicioId = prodId;
+      variantesCotizador[rowIdx].servicios[subIdx] = prodId;
     }
     renderTablaCotizador();
   }
@@ -1081,10 +1122,17 @@
 
     variantesCotizador.forEach((v, idx) => {
       const prenda = productos.find(p => p.id === v.prendaId);
-      const servicio = productos.find(p => p.id === v.servicioId);
-
       const costoPrenda = prenda ? prenda.precioBase : 0;
-      const costoServicio = servicio ? obtenerPrecioServicioGlobal(servicio, totalGlobal) : 0;
+
+      let sumaServicios = 0;
+      let nombresServicios = [];
+      v.servicios.forEach(sId => {
+        const serv = productos.find(p => p.id === sId);
+        if (serv) {
+          sumaServicios += obtenerPrecioServicioGlobal(serv, totalGlobal);
+          nombresServicios.push(serv.nombre);
+        }
+      });
 
       let sumaExtras = 0;
       let extrasDesglose = [];
@@ -1094,15 +1142,15 @@
         if (e.concepto) extrasDesglose.push(`${e.concepto} (${m >= 0 ? '+$' : '-$'}${Math.abs(m)})`);
       });
 
-      const unitario = Math.max(0, costoPrenda + costoServicio + sumaExtras);
+      const unitario = Math.max(0, costoPrenda + sumaServicios + sumaExtras);
       const subtotal = unitario * (parseInt(v.cantidad) || 0);
       granTotal += subtotal;
 
       const nombrePrenda = prenda ? prenda.nombre : "Sin prenda (Solo maquila)";
-      const nombreServicio = servicio ? ` + ${servicio.nombre}` : "";
+      const nombreServiciosTxt = nombresServicios.length ? ` + ${nombresServicios.join(' + ')}` : "";
       const extrasTxt = extrasDesglose.length ? `\n   └ Extras: ${extrasDesglose.join(', ')}` : "";
 
-      texto += `*Variante ${idx + 1}:* ${v.cantidad}x ${nombrePrenda}${nombreServicio}\n`;
+      texto += `*Variante ${idx + 1}:* ${v.cantidad}x ${nombrePrenda}${nombreServiciosTxt}\n`;
       texto += `   └ P. Unitario: *$${unitario.toFixed(2)}* (Subtotal: *$${subtotal.toFixed(2)}*)${extrasTxt}\n\n`;
     });
 
