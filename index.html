@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Sistema de Catálogo y Cotizador</title>
+  <title>CotizadorV2Tinta - Catálogo y Cotizador</title>
   <style>
     :root {
       --primary: #2563eb;
@@ -19,8 +19,13 @@
     body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--text); padding: 16px; padding-bottom: 90px; }
     .container { max-width: 1200px; margin: 0 auto; }
     
-    .status-bar { font-size: 0.85rem; text-align: center; margin-bottom: 12px; color: var(--muted); }
+    .top-bar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; gap: 10px; flex-wrap: wrap; }
+    .status-bar { font-size: 0.85rem; color: var(--muted); }
     .status-online { color: var(--success); font-weight: 700; }
+
+    .auth-btn { padding: 7px 14px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); font-size: 0.85rem; font-weight: 600; cursor: pointer; color: var(--text); display: inline-flex; align-items: center; gap: 6px; transition: all 0.2s; }
+    .auth-btn:hover { background: #f1f5f9; }
+    .auth-btn.logged-in { background: #dcfce7; border-color: #86efac; color: #166534; }
 
     .nav-tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 20px; position: sticky; top: 10px; z-index: 500; background: var(--bg); padding: 6px 0; }
     .nav-btn { padding: 12px 6px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); font-weight: 600; font-size: 0.95rem; cursor: pointer; color: var(--muted); transition: all 0.2s; text-align: center; }
@@ -46,6 +51,14 @@
     .btn-secondary { background: #e2e8f0; color: #334155; }
     .btn-danger { background: #fee2e2; color: var(--danger); }
     .btn-sm { padding: 5px 9px; font-size: 0.82rem; border-radius: 6px; }
+
+    /* MODAL LOGIN */
+    .modal-overlay { position: fixed; inset: 0; background: rgba(15,23,42,0.55); display: none; align-items: center; justify-content: center; z-index: 10000; backdrop-filter: blur(2px); }
+    .modal-overlay.open { display: flex; }
+    .modal-box { background: #fff; border-radius: 14px; padding: 24px; width: 100%; max-width: 380px; box-shadow: 0 20px 40px rgba(0,0,0,0.25); }
+    .modal-title { font-size: 1.15rem; font-weight: 700; margin-bottom: 6px; color: var(--text); }
+    .modal-sub { font-size: 0.85rem; color: var(--muted); margin-bottom: 16px; }
+    .auth-error { font-size: 0.82rem; color: var(--danger); background: #fee2e2; padding: 8px 10px; border-radius: 6px; margin-bottom: 10px; display: none; }
 
     /* CUADRÍCULA DE CATEGORÍAS */
     .cat-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 16px; margin-top: 14px; }
@@ -85,12 +98,7 @@
     }
     .subcat-header:hover { background: #eff6ff; color: var(--primary); }
     .subcat-meta { font-size: 0.8rem; font-weight: 500; color: var(--muted); text-transform: none; margin-left: 6px; }
-    .subcat-content {
-      display: none;
-      padding: 12px;
-      border-top: 1px solid var(--border);
-      background: #fff;
-    }
+    .subcat-content { display: none; padding: 12px; border-top: 1px solid var(--border); background: #fff; }
     .subcat-content.open { display: block; }
 
     /* DETALLE PRODUCTO EN CATÁLOGO */
@@ -102,17 +110,10 @@
     .tier-pill { background: #eff6ff; border: 1px solid #bfdbfe; color: #1d4ed8; padding: 3px 6px; border-radius: 6px; font-size: 0.75rem; font-weight: 600; }
 
     /* CONTENEDOR DE TABLA SIN RECORTE */
-    .table-container-cotizador {
-      position: relative;
-      overflow: visible;
-      padding-bottom: 70px;
-    }
+    .table-container-cotizador { position: relative; overflow: visible; padding-bottom: 70px; }
 
     /* AUTOCOMPLETADO DENTRO DE TABLA */
-    .table-autocomplete {
-      position: relative;
-      width: 100%;
-    }
+    .table-autocomplete { position: relative; width: 100%; }
     .table-dropdown {
       position: absolute;
       top: calc(100% + 2px);
@@ -127,22 +128,9 @@
       z-index: 9999;
       display: none;
     }
-    .table-dropdown-item {
-      padding: 9px 12px;
-      font-size: 0.88rem;
-      cursor: pointer;
-      border-bottom: 1px solid #f1f5f9;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      background: #ffffff;
-    }
-    .table-dropdown-item:last-child {
-      border-bottom: none;
-    }
-    .table-dropdown-item:hover {
-      background: #eff6ff;
-    }
+    .table-dropdown-item { padding: 9px 12px; font-size: 0.88rem; cursor: pointer; border-bottom: 1px solid #f1f5f9; display: flex; justify-content: space-between; align-items: center; background: #ffffff; }
+    .table-dropdown-item:last-child { border-bottom: none; }
+    .table-dropdown-item:hover { background: #eff6ff; }
 
     /* TABLA HORIZONTAL DEL COTIZADOR */
     .table-cotizador { width: 100%; border-collapse: separate; border-spacing: 0 8px; margin-top: 10px; }
@@ -170,17 +158,20 @@
 <body>
 
 <div class="container">
-  <div class="status-bar" id="syncStatus">🔄 Conectando con la base de datos central...</div>
+  <div class="top-bar">
+    <div class="status-bar" id="syncStatus">🔄 Conectando con la base de datos central...</div>
+    <button id="btnAuthStatus" class="auth-btn" onclick="gestionarBotonAuth()">🔒 Modo Lectura (Iniciar sesión)</button>
+  </div>
 
   <!-- Pestañas Principales -->
   <div class="nav-tabs">
-    <button class="nav-btn active" onclick="verTab('agregar')">➕ Nuevo Producto</button>
-    <button class="nav-btn" onclick="verTab('catalogo')">📋 Catálogo General</button>
-    <button class="nav-btn" onclick="verTab('cotizador')">🧮 Cotizador por Bloques</button>
+    <button class="nav-btn" id="tabAgregar" onclick="verTab('agregar')">🔒 Nuevo Producto</button>
+    <button class="nav-btn active" id="tabCatalogo" onclick="verTab('catalogo')">📋 Catálogo General</button>
+    <button class="nav-btn" id="tabCotizador" onclick="verTab('cotizador')">🧮 Cotizador por Bloques</button>
   </div>
 
   <!-- ================= VISTA 1: INSERTAR / EDITAR ================= -->
-  <div id="view-agregar" class="view-section active">
+  <div id="view-agregar" class="view-section">
     <div class="card">
       <div class="card-title">
         <span id="formTitle">Insertar Nuevo Producto</span>
@@ -189,7 +180,6 @@
       
       <input type="hidden" id="editId" value="">
 
-      <!-- Paso 0: Clasificación Explicita -->
       <div class="step-box" style="border: 2px solid var(--primary); background: #eff6ff;">
         <div class="step-header">Clasificación: ¿Qué tipo de producto es?</div>
         <select id="tipoProductoSelect" class="form-control" style="font-weight: 600;">
@@ -202,7 +192,6 @@
         </p>
       </div>
 
-      <!-- Paso 1 -->
       <div class="step-box">
         <div class="step-header">Paso 1: Categoría Principal</div>
         <div class="grid-2">
@@ -219,7 +208,6 @@
         </div>
       </div>
 
-      <!-- Paso 1.5 -->
       <div class="step-box">
         <div class="step-header">Paso 1.5: Subcategoría / Marca (Opcional)</div>
         <div class="grid-2">
@@ -236,19 +224,16 @@
         </div>
       </div>
 
-      <!-- Paso 2 -->
       <div class="step-box">
         <div class="step-header">Paso 2: Nombre o Modelo del Producto</div>
         <input type="text" id="nombreInput" class="form-control" placeholder="Ej. Playera Yazbek Blanca S-XL, 6606 Trucker, Chica...">
       </div>
 
-      <!-- Paso 3 -->
       <div class="step-box">
         <div class="step-header">Paso 3: Precio Unitario Base (1 pieza / Menudeo)</div>
         <input type="number" id="precioBaseInput" class="form-control" placeholder="0.00" min="0" step="any">
       </div>
 
-      <!-- Paso 4 -->
       <div class="step-box">
         <div class="step-header">
           <span>Paso 4: Precios de Mayoreo por Rangos</span>
@@ -271,7 +256,7 @@
   </div>
 
   <!-- ================= VISTA 2: CATÁLOGO ================= -->
-  <div id="view-catalogo" class="view-section">
+  <div id="view-catalogo" class="view-section active">
     <div class="card">
       <div class="card-title">
         <span id="catViewTitle">Catálogo General</span>
@@ -294,10 +279,9 @@
       </div>
 
       <p style="font-size:0.88rem; color:var(--muted); margin-bottom:12px;">
-        Define la cantidad de cada variante. El precio de mayoreo de la columna <b>Servicio</b> se ajustará automáticamente considerando la <b>suma total de prendas del pedido completo</b>.
+        Define la cantidad de cada variante. El precio de mayoreo de la columna <b>Servicios</b> se ajustará automáticamente considerando la <b>suma total de prendas del pedido completo</b>.
       </p>
 
-      <!-- Contenedor sin scroll que permite desplegar los menús sin corte -->
       <div class="table-container-cotizador">
         <table class="table-cotizador">
           <thead>
@@ -319,7 +303,6 @@
         + Agregar otra variante / producto
       </button>
 
-      <!-- Barra de Totales y WhatsApp -->
       <div class="cart-float">
         <div>
           <div style="font-size:0.85rem; text-transform:uppercase; letter-spacing:1px; color:#94a3b8; font-weight:700;">Resumen del Pedido</div>
@@ -342,20 +325,45 @@
   </div>
 </div>
 
+<!-- MODAL DE INICIO DE SESIÓN ADMIN -->
+<div id="loginModal" class="modal-overlay">
+  <div class="modal-box">
+    <div class="modal-title">🔒 Acceso de Administrador</div>
+    <div class="modal-sub">Inicia sesión para agregar, editar o eliminar productos y fotos.</div>
+    <div id="authErrorMsg" class="auth-error"></div>
+    <form onsubmit="iniciarSesionAdmin(event)">
+      <label>Correo electrónico</label>
+      <input type="email" id="loginEmail" class="form-control" placeholder="admin@tuempresa.com" required autocomplete="username">
+      <label style="margin-top:6px;">Contraseña</label>
+      <input type="password" id="loginPassword" class="form-control" placeholder="••••••••" required autocomplete="current-password">
+      <div style="display:flex; gap:8px; margin-top:14px;">
+        <button type="button" class="btn-action btn-secondary" style="flex:1;" onclick="cerrarModalLogin()">Cancelar</button>
+        <button type="submit" id="btnLoginSubmit" class="btn-action btn-primary" style="flex:1; padding:10px;">Entrar</button>
+      </div>
+    </form>
+  </div>
+</div>
+
 <input type="file" id="inputFotoCategoria" accept="image/*" style="display:none;" onchange="procesarFotoCategoria(event)">
 
 <script>
-  const FIREBASE_DB_URL = "https://cotizadorv2tinta-default-rtdb.firebaseio.com"; 
+  const FIREBASE_DB_URL = "https://cotizadorv2tinta-default-rtdb.firebaseio.com";
+  const FIREBASE_API_KEY = "AIzaSyDfPYxp-xs7zozRFa0B_E-UBHEqN-2DfW4";
 
   let productos = [];
   let imagenesCategorias = {};
   let categoriaActiva = null;
   let categoriaEditandoFoto = null;
   let subcategoriasAbiertas = {};
-
   let variantesCotizador = [];
 
+  // Estado de autenticación
+  let authToken = sessionStorage.getItem("tf_idToken") || null;
+  let authEmail = sessionStorage.getItem("tf_email") || null;
+  let accionPendienteDespuesLogin = null;
+
   window.onload = function() {
+    actualizarUIAuth();
     cargarDatosDesdeNube();
     document.addEventListener("click", function(e) {
       if (!e.target.closest(".table-autocomplete")) {
@@ -364,6 +372,128 @@
     });
   };
 
+  /* ================= AUTENTICACIÓN FIREBASE ================= */
+  function estaAutenticado() {
+    return !!authToken;
+  }
+
+  function actualizarUIAuth() {
+    const btn = document.getElementById("btnAuthStatus");
+    const tabAgregar = document.getElementById("tabAgregar");
+
+    if (estaAutenticado()) {
+      btn.classList.add("logged-in");
+      btn.innerText = `🔓 Admin (${authEmail}) · Cerrar sesión`;
+      tabAgregar.innerText = "➕ Nuevo Producto";
+    } else {
+      btn.classList.remove("logged-in");
+      btn.innerText = "🔒 Modo Lectura (Iniciar sesión)";
+      tabAgregar.innerText = "🔒 Nuevo Producto";
+    }
+    renderizarVistaCatalogo();
+  }
+
+  function gestionarBotonAuth() {
+    if (estaAutenticado()) {
+      if (confirm("¿Deseas cerrar la sesión de administrador?")) {
+        cerrarSesion();
+      }
+    } else {
+      abrirModalLogin(null);
+    }
+  }
+
+  function cerrarSesion() {
+    authToken = null;
+    authEmail = null;
+    sessionStorage.removeItem("tf_idToken");
+    sessionStorage.removeItem("tf_email");
+    actualizarUIAuth();
+    if (document.getElementById("view-agregar").classList.contains("active")) {
+      verTab('catalogo');
+    }
+  }
+
+  function requerirAuth(callback) {
+    if (estaAutenticado()) {
+      callback();
+    } else {
+      abrirModalLogin(callback);
+    }
+  }
+
+  function abrirModalLogin(callbackPendiente) {
+    accionPendienteDespuesLogin = callbackPendiente;
+    document.getElementById("authErrorMsg").style.display = "none";
+    document.getElementById("loginPassword").value = "";
+    document.getElementById("loginModal").classList.add("open");
+    setTimeout(() => document.getElementById("loginEmail").focus(), 100);
+  }
+
+  function cerrarModalLogin() {
+    accionPendienteDespuesLogin = null;
+    document.getElementById("loginModal").classList.remove("open");
+  }
+
+  async function iniciarSesionAdmin(e) {
+    e.preventDefault();
+    const email = document.getElementById("loginEmail").value.trim();
+    const password = document.getElementById("loginPassword").value;
+    const errBox = document.getElementById("authErrorMsg");
+    const btnSubmit = document.getElementById("btnLoginSubmit");
+
+    errBox.style.display = "none";
+    btnSubmit.innerText = "Verificando...";
+    btnSubmit.disabled = true;
+
+    try {
+      const res = await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=${FIREBASE_API_KEY}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email, password, returnSecureToken: true })
+      });
+      const data = await res.json();
+
+      if (!res.ok) {
+        throw new Error("Correo o contraseña incorrectos.");
+      }
+
+      authToken = data.idToken;
+      authEmail = data.email;
+      sessionStorage.setItem("tf_idToken", authToken);
+      sessionStorage.setItem("tf_email", authEmail);
+
+      const cb = accionPendienteDespuesLogin;
+      cerrarModalLogin();
+      actualizarUIAuth();
+
+      if (typeof cb === "function") cb();
+    } catch (err) {
+      errBox.innerText = err.message;
+      errBox.style.display = "block";
+    } finally {
+      btnSubmit.innerText = "Entrar";
+      btnSubmit.disabled = false;
+    }
+  }
+
+  function urlConAuth(path) {
+    if (!authToken) return `${FIREBASE_DB_URL}${path}`;
+    const sep = path.includes("?") ? "&" : "?";
+    return `${FIREBASE_DB_URL}${path}${sep}auth=${encodeURIComponent(authToken)}`;
+  }
+
+  function manejarErrorEscritura(res) {
+    if (res.status === 401 || res.status === 403) {
+      cerrarSesion();
+      alert("Tu sesión expiró o no tienes permisos. Por favor inicia sesión de nuevo.");
+      abrirModalLogin(null);
+      return true;
+    }
+    return false;
+  }
+
+  /* ================= SINCRONIZACIÓN ================= */
   async function cargarDatosDesdeNube() {
     const status = document.getElementById("syncStatus");
     status.innerHTML = "🔄 Sincronizando con la base de datos...";
@@ -398,18 +528,23 @@
   }
 
   function verTab(tab) {
+    if (tab === 'agregar' && !estaAutenticado()) {
+      requerirAuth(() => verTab('agregar'));
+      return;
+    }
+
     document.querySelectorAll(".nav-btn").forEach(b => b.classList.remove("active"));
     document.querySelectorAll(".view-section").forEach(s => s.classList.remove("active"));
 
     if (tab === 'agregar') {
-      document.querySelector(".nav-btn:nth-child(1)").classList.add("active");
+      document.getElementById("tabAgregar").classList.add("active");
       document.getElementById("view-agregar").classList.add("active");
     } else if (tab === 'catalogo') {
-      document.querySelector(".nav-btn:nth-child(2)").classList.add("active");
+      document.getElementById("tabCatalogo").classList.add("active");
       document.getElementById("view-catalogo").classList.add("active");
       renderizarVistaCatalogo();
     } else if (tab === 'cotizador') {
-      document.querySelector(".nav-btn:nth-child(3)").classList.add("active");
+      document.getElementById("tabCotizador").classList.add("active");
       document.getElementById("view-cotizador").classList.add("active");
       recalcularCotizador();
     }
@@ -418,8 +553,10 @@
   /* ================= SUBIDA DE IMÁGENES ================= */
   function abrirSelectorFoto(event, categoria) {
     event.stopPropagation();
-    categoriaEditandoFoto = categoria;
-    document.getElementById("inputFotoCategoria").click();
+    requerirAuth(() => {
+      categoriaEditandoFoto = categoria;
+      document.getElementById("inputFotoCategoria").click();
+    });
   }
 
   function procesarFotoCategoria(e) {
@@ -450,10 +587,11 @@
         const base64Comprimido = canvas.toDataURL("image/jpeg", 0.7);
         const catKey = encodeURIComponent(categoriaEditandoFoto).replace(/\./g, '%2E');
         try {
-          await fetch(`${FIREBASE_DB_URL}/categorias_info/${catKey}.json`, {
+          const res = await fetch(urlConAuth(`/categorias_info/${catKey}.json`), {
             method: 'PUT',
             body: JSON.stringify({ imagen: base64Comprimido })
           });
+          if (manejarErrorEscritura(res)) return;
           imagenesCategorias[catKey] = { imagen: base64Comprimido };
           renderizarVistaCatalogo();
         } catch (err) {
@@ -513,18 +651,21 @@
 
     const listaCats = Object.keys(grupos);
     if (!listaCats.length) {
-      cont.innerHTML = `<p style="color:var(--muted); text-align:center; grid-column: 1/-1; padding:30px;">No hay productos creados aún. Agrega el primero en "+ Nuevo Producto".</p>`;
+      cont.innerHTML = `<p style="color:var(--muted); text-align:center; grid-column: 1/-1; padding:30px;">No hay productos creados aún.</p>`;
       return;
     }
 
     cont.innerHTML = listaCats.map(cat => {
       const img = obtenerImagenCategoria(cat);
       const imgHtml = img ? `<img src="${img}" alt="${cat}">` : `<div class="cat-img-placeholder">📁</div>`;
+      const btnFoto = estaAutenticado()
+        ? `<button class="btn-upload-thumb" onclick="abrirSelectorFoto(event, '${cat}')">📷 Foto</button>`
+        : "";
       return `
         <div class="cat-window" onclick="abrirCategoria('${cat}')">
           <div class="cat-img-box">
             ${imgHtml}
-            <button class="btn-upload-thumb" onclick="abrirSelectorFoto(event, '${cat}')">📷 Foto</button>
+            ${btnFoto}
           </div>
           <div class="cat-window-info">
             <div class="cat-window-title">${cat}</div>
@@ -623,10 +764,16 @@
     } else if (p.tipo === "servicio") {
       badgeTipo = `<span class="pill-tipo pill-servicio">⚙️ Servicio</span>`;
     } else {
-      badgeTipo = `<span class="pill-tipo pill-unassigned">⚠️ Sin clasificar (Edítalo)</span>`;
+      badgeTipo = `<span class="pill-tipo pill-unassigned">⚠️ Sin clasificar</span>`;
     }
 
     const subTxt = (p.subcategoria && p.subcategoria !== "General") ? ` • <i>${p.subcategoria}</i>` : '';
+    const botonesAdmin = estaAutenticado() ? `
+      <div style="display:flex; gap:6px;">
+        <button class="btn-action btn-secondary btn-sm" onclick="editarProducto('${p.id}')">✏️ Editar</button>
+        <button class="btn-action btn-danger btn-sm" onclick="eliminarProducto('${p.id}')">🗑️</button>
+      </div>
+    ` : "";
 
     return `
       <div class="prod-card">
@@ -636,10 +783,7 @@
             <div class="prod-name">${p.nombre}</div>
             <div style="font-size:0.85rem; color:var(--muted);">[${p.categoria}${subTxt}] 1 pz: <b style="color:var(--text); font-size:0.95rem;">$${p.precioBase.toFixed(2)}</b></div>
           </div>
-          <div style="display:flex; gap:6px;">
-            <button class="btn-action btn-secondary btn-sm" onclick="editarProducto('${p.id}')">✏️ Editar</button>
-            <button class="btn-action btn-danger btn-sm" onclick="eliminarProducto('${p.id}')">🗑️</button>
-          </div>
+          ${botonesAdmin}
         </div>
         ${rangosHtml}
       </div>
@@ -712,6 +856,11 @@
   }
 
   async function guardarProducto() {
+    if (!estaAutenticado()) {
+      requerirAuth(guardarProducto);
+      return;
+    }
+
     const editId = document.getElementById("editId").value;
     const tipo = document.getElementById("tipoProductoSelect").value;
     const categoria = document.getElementById("categoriaInput").value.trim();
@@ -749,11 +898,14 @@
     document.getElementById("btnGuardar").disabled = true;
 
     try {
+      let res;
       if (editId) {
-        await fetch(`${FIREBASE_DB_URL}/productos/${editId}.json`, { method: 'PUT', body: JSON.stringify(payload) });
+        res = await fetch(urlConAuth(`/productos/${editId}.json`), { method: 'PUT', body: JSON.stringify(payload) });
+        if (manejarErrorEscritura(res)) return;
         alert("¡Producto actualizado!");
       } else {
-        await fetch(`${FIREBASE_DB_URL}/productos.json`, { method: 'POST', body: JSON.stringify(payload) });
+        res = await fetch(urlConAuth(`/productos.json`), { method: 'POST', body: JSON.stringify(payload) });
+        if (manejarErrorEscritura(res)) return;
         alert("¡Producto guardado!");
       }
       limpiarFormulario();
@@ -785,28 +937,30 @@
   }
 
   function editarProducto(id) {
-    const prod = productos.find(p => p.id === id);
-    if (!prod) return;
+    requerirAuth(() => {
+      const prod = productos.find(p => p.id === id);
+      if (!prod) return;
 
-    verTab('agregar');
-    document.getElementById("editId").value = prod.id;
-    document.getElementById("formTitle").innerText = "Editar: " + prod.nombre;
-    document.getElementById("btnGuardar").innerText = "Actualizar en la Nube";
-    document.getElementById("btnCancelEdit").style.display = "inline-flex";
+      verTab('agregar');
+      document.getElementById("editId").value = prod.id;
+      document.getElementById("formTitle").innerText = "Editar: " + prod.nombre;
+      document.getElementById("btnGuardar").innerText = "Actualizar en la Nube";
+      document.getElementById("btnCancelEdit").style.display = "inline-flex";
 
-    document.getElementById("tipoProductoSelect").value = prod.tipo || "";
-    document.getElementById("categoriaInput").value = prod.categoria;
-    document.getElementById("subcategoriaInput").value = prod.subcategoria !== "General" ? prod.subcategoria : "";
-    document.getElementById("nombreInput").value = prod.nombre;
-    document.getElementById("precioBaseInput").value = prod.precioBase;
-    
-    document.getElementById("tieneMayoreoCheck").checked = prod.tieneMayoreo;
-    toggleMayoreoSection();
+      document.getElementById("tipoProductoSelect").value = prod.tipo || "";
+      document.getElementById("categoriaInput").value = prod.categoria;
+      document.getElementById("subcategoriaInput").value = prod.subcategoria !== "General" ? prod.subcategoria : "";
+      document.getElementById("nombreInput").value = prod.nombre;
+      document.getElementById("precioBaseInput").value = prod.precioBase;
+      
+      document.getElementById("tieneMayoreoCheck").checked = prod.tieneMayoreo;
+      toggleMayoreoSection();
 
-    document.getElementById("tiersContainer").innerHTML = "";
-    if (prod.rangos && prod.rangos.length > 0) {
-      prod.rangos.forEach(r => agregarFilaRango(r.desde, r.hasta !== null ? r.hasta : '', r.precio));
-    }
+      document.getElementById("tiersContainer").innerHTML = "";
+      if (prod.rangos && prod.rangos.length > 0) {
+        prod.rangos.forEach(r => agregarFilaRango(r.desde, r.hasta !== null ? r.hasta : '', r.precio));
+      }
+    });
   }
 
   function cancelarEdicion() {
@@ -814,15 +968,18 @@
     verTab('catalogo');
   }
 
-  async function eliminarProducto(id) {
-    if (confirm("¿Estás seguro de que deseas eliminar este producto?")) {
-      try {
-        await fetch(`${FIREBASE_DB_URL}/productos/${id}.json`, { method: 'DELETE' });
-        await cargarDatosDesdeNube();
-      } catch (e) {
-        alert("Error al eliminar: " + e.message);
+  function eliminarProducto(id) {
+    requerirAuth(async () => {
+      if (confirm("¿Estás seguro de que deseas eliminar este producto?")) {
+        try {
+          const res = await fetch(urlConAuth(`/productos/${id}.json`), { method: 'DELETE' });
+          if (manejarErrorEscritura(res)) return;
+          await cargarDatosDesdeNube();
+        } catch (e) {
+          alert("Error al eliminar: " + e.message);
+        }
       }
-    }
+    });
   }
 
   /* ================= COTIZADOR POR VARIANTES (MÚLTIPLES SERVICIOS) ================= */
@@ -832,7 +989,7 @@
       id: vId,
       cantidad: 1,
       prendaId: null,
-      servicios: [null], // Lista dinámica de servicios (inicia con 1 buscador)
+      servicios: [null],
       extras: []
     });
     renderTablaCotizador();
@@ -867,10 +1024,7 @@
   }
 
   function agregarExtraAVariante(vIdx) {
-    variantesCotizador[vIdx].extras.push({
-      concepto: "",
-      monto: 0
-    });
+    variantesCotizador[vIdx].extras.push({ concepto: "", monto: 0 });
     renderTablaCotizador();
   }
 
@@ -891,15 +1045,11 @@
 
     for (let r of prodServicio.rangos) {
       if (r.hasta !== null) {
-        if (totalGlobalPiezas >= r.desde && totalGlobalPiezas <= r.hasta) {
-          return r.precio;
-        }
+        if (totalGlobalPiezas >= r.desde && totalGlobalPiezas <= r.hasta) return r.precio;
       }
     }
     for (let r of prodServicio.rangos) {
-      if (r.hasta === null && totalGlobalPiezas >= r.desde) {
-        return r.precio;
-      }
+      if (r.hasta === null && totalGlobalPiezas >= r.desde) return r.precio;
     }
     return prodServicio.precioBase;
   }
@@ -927,9 +1077,7 @@
       });
 
       let sumaExtras = 0;
-      v.extras.forEach(e => {
-        sumaExtras += (parseFloat(e.monto) || 0);
-      });
+      v.extras.forEach(e => { sumaExtras += (parseFloat(e.monto) || 0); });
 
       const precioUnitario = Math.max(0, costoPrenda + sumaServicios + sumaExtras);
       const totalVariante = precioUnitario * (parseInt(v.cantidad) || 0);
@@ -960,7 +1108,6 @@
       const nombrePrenda = prenda ? `[${prenda.categoria}] ${prenda.nombre}` : "";
       const precioPrendaTxt = prenda ? `$${prenda.precioBase.toFixed(2)} (Fijo)` : "$0.00";
 
-      // Generar múltiples buscadores de servicio
       const totalServs = v.servicios.length;
       let serviciosHtml = "";
       v.servicios.forEach((sId, sIdx) => {
@@ -997,12 +1144,9 @@
       });
 
       tr.innerHTML = `
-        <!-- 1. Cantidad -->
         <td>
           <input type="number" class="form-control" value="${v.cantidad}" min="1" oninput="cambiarCantidadVariante(${idx}, this.value)">
         </td>
-
-        <!-- 2. Prenda -->
         <td style="position:relative; z-index:${(totalVariantes - idx + 20)};">
           <div class="table-autocomplete">
             <input type="text" class="form-control" placeholder="🔍 Buscar Prenda..." value="${nombrePrenda}" onfocus="mostrarDropdownTabla(this, ${idx}, 'prenda', 0)" oninput="filtrarDropdownTabla(this, ${idx}, 'prenda', 0)">
@@ -1010,34 +1154,20 @@
           </div>
           <div class="tag-precio" id="lblPrenda_${idx}">${precioPrendaTxt}</div>
         </td>
-
-        <!-- 3. Servicios (Múltiples con Mayoreo Global) -->
         <td style="position:relative; z-index:${(totalVariantes - idx + 15)};">
           ${serviciosHtml}
           <button class="btn-action btn-secondary btn-sm" style="margin-top:4px;" onclick="agregarServicioAVariante(${idx})">
             + Agregar otro servicio
           </button>
         </td>
-
-        <!-- 4. Extras y Botón (+) -->
         <td>
           ${extrasHtml}
           <button class="btn-action btn-secondary btn-sm" style="margin-top:2px;" onclick="agregarExtraAVariante(${idx})">
             + Agregar Extra / Descuento
           </button>
         </td>
-
-        <!-- 5. Precio Unitario -->
-        <td style="font-weight:700; font-size:1.05rem; color:var(--primary);" id="lblUnit_${idx}">
-          $0.00
-        </td>
-
-        <!-- 6. Total Variante -->
-        <td style="font-weight:800; font-size:1.1rem; color:#0f172a;" id="lblSubtot_${idx}">
-          $0.00
-        </td>
-
-        <!-- 7. Eliminar Renglón -->
+        <td style="font-weight:700; font-size:1.05rem; color:var(--primary);" id="lblUnit_${idx}">$0.00</td>
+        <td style="font-weight:800; font-size:1.1rem; color:#0f172a;" id="lblSubtot_${idx}">$0.00</td>
         <td>
           <button class="btn-action btn-danger btn-sm" onclick="eliminarFilaVariante(${idx})">🗑️</button>
         </td>
